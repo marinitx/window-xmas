@@ -53,7 +53,7 @@ En el menú del arbolito puedes:
 
 - encender o apagar los disfraces (**Show Christmas Outfits**),
 - elegir el disfraz,
-- quitarlo en apps concretas (**Apps**),
+- darle a cada app su propio disfraz, o ninguno (**Apps** → elige la app),
 - cambiar el grosor del borde (**Border Width**),
 - elegir cómo se ven las ventanas de fondo (**Inactive Windows**).
 

@@ -86,3 +86,85 @@ bool knit_pid_hidden(int pid) {
     return knit_app_hidden(identifier.UTF8String);
   }
 }
+
+// Which outfit an app wears when it should not follow the one chosen for
+// everyone. Keyed by bundle identifier, like the choices above, and kept in
+// the order they were made so the saved list is stable across launches.
+static char** g_outfit_ids;
+static int* g_outfit_styles;
+static int g_outfit_count, g_outfit_capacity;
+
+static int outfit_index(const char* bundle_id) {
+  if (!bundle_id || !*bundle_id) return -1;
+  for (int i = 0; i < g_outfit_count; i++)
+    if (strcmp(g_outfit_ids[i], bundle_id) == 0) return i;
+  return -1;
+}
+
+int knit_app_outfit(const char* bundle_id) {
+  int index = outfit_index(bundle_id);
+  return index >= 0 ? g_outfit_styles[index] : -1;
+}
+
+bool knit_app_set_outfit(const char* bundle_id, int style) {
+  assert(pthread_main_np());
+  if (!bundle_id || !*bundle_id) return false;
+  int index = outfit_index(bundle_id);
+  if (style < 0) {
+    if (index < 0) return false;
+    free(g_outfit_ids[index]);
+    memmove(g_outfit_ids + index, g_outfit_ids + index + 1,
+            sizeof(*g_outfit_ids) * (size_t)(g_outfit_count - index - 1));
+    memmove(g_outfit_styles + index, g_outfit_styles + index + 1,
+            sizeof(*g_outfit_styles) * (size_t)(g_outfit_count - index - 1));
+    g_outfit_count--;
+    return true;
+  }
+  if (index >= 0) {
+    if (g_outfit_styles[index] == style) return false;
+    g_outfit_styles[index] = style;
+    return true;
+  }
+  if (g_outfit_count == g_outfit_capacity) {
+    int capacity = g_outfit_capacity ? g_outfit_capacity * 2 : 16;
+    char** ids = realloc(g_outfit_ids, sizeof(*ids) * (size_t)capacity);
+    if (!ids) return false;
+    g_outfit_ids = ids;
+    int* styles = realloc(g_outfit_styles, sizeof(*styles) * (size_t)capacity);
+    if (!styles) return false;
+    g_outfit_styles = styles;
+    g_outfit_capacity = capacity;
+  }
+  char* copy = strdup(bundle_id);
+  if (!copy) return false;
+  g_outfit_ids[g_outfit_count] = copy;
+  g_outfit_styles[g_outfit_count++] = style;
+  return true;
+}
+
+int knit_app_outfit_count(void) { return g_outfit_count; }
+
+const char* knit_app_outfit_id(int index) {
+  return index >= 0 && index < g_outfit_count ? g_outfit_ids[index] : NULL;
+}
+
+int knit_app_outfit_style(int index) {
+  return index >= 0 && index < g_outfit_count ? g_outfit_styles[index] : -1;
+}
+
+void knit_app_outfits_clear(void) {
+  assert(pthread_main_np());
+  for (int i = 0; i < g_outfit_count; i++) free(g_outfit_ids[i]);
+  g_outfit_count = 0;
+}
+
+int knit_pid_outfit(int pid) {
+  assert(pthread_main_np());
+  if (!g_outfit_count) return -1;   // the usual case: everyone wears the same
+  @autoreleasepool {
+    NSString* identifier = pid > 0
+      ? [NSRunningApplication runningApplicationWithProcessIdentifier:pid].bundleIdentifier
+      : nil;
+    return identifier.length ? knit_app_outfit(identifier.UTF8String) : -1;
+  }
+}

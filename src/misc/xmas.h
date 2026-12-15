@@ -21,14 +21,14 @@ enum xmas_style {
   XMAS_STYLE_COUNT
 };
 
-extern int g_xmas_style;                  // enum xmas_style
+extern int g_xmas_style;                  // enum xmas_style everyone wears
 extern const char* g_xmas_style_names[];  // as typed in "xmas=<name>"
 
 /// Extra transparent room the border window needs beyond the band.
-float xmas_extra_padding(float band);
+float xmas_extra_padding(int style, float band);
 
-/// Draw the current outfit. `seed` keeps per-window details (light colours,
-/// sprinkles) stable across redraws. dim and grey darken or
-/// drain unfocused windows, keeping the outfit opaque.
-void xmas_draw(CGContextRef ctx, CGRect win, float radius, float band,
+/// Draw an outfit (enum xmas_style). `seed` keeps per-window details (light
+/// colours, sprinkles) stable across redraws. dim and grey darken or drain
+/// unfocused windows, keeping the outfit opaque.
+void xmas_draw(CGContextRef ctx, int style, CGRect win, float radius, float band,
                bool focused, float dim, float grey, float tuck, uint32_t seed);

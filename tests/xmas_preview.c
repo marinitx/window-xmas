@@ -61,7 +61,7 @@ int main(int argc, char** argv) {
   for (int i = 0; i < 4; i++) {
     g_xmas_style = styles[i];
     CGContextBeginTransparencyLayer(c, NULL);   // each border is its own window
-    xmas_draw(c, wins[i], 14, 14, true, 0, 0, 14, 1234 + i);
+    xmas_draw(c, styles[i], wins[i], 14, 14, true, 0, 0, 14, 1234 + i);
     CGContextEndTransparencyLayer(c);
     mock_window(c, wins[i], 14);
   }
@@ -75,7 +75,7 @@ int main(int argc, char** argv) {
     g_xmas_style = s;
     uint64_t t0 = mach_absolute_time();
     for (int k = 0; k < 5; k++)
-      xmas_draw(big, CGRectMake(120, 120, 1512, 920), 14, 14, k & 1, k & 1 ? 0 : 0.35f, 0, 14, 7);
+      xmas_draw(big, s, CGRectMake(120, 120, 1512, 920), 14, 14, k & 1, k & 1 ? 0 : 0.35f, 0, 14, 7);
     double ms = (mach_absolute_time() - t0) * tb.numer / (double)tb.denom / 1e6 / 5;
     printf("%-12s %.1f ms\n", g_xmas_style_names[s], ms);
   }

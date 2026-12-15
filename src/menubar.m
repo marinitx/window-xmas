@@ -86,6 +86,14 @@ static NSSet<NSNumber*>* knit_menu_window_owners(void) {
 }
 #endif
 
+// Every outfit, in menu order, for everyone's choice and each app's own.
+static const struct { const char* title; int style; const char* tip; } knit_outfits[] = {
+  { "🧊 Ice",         XMAS_ICE,         "Clear, glassy ice with a little snow on top and icicles below." },
+  { "💡 Garland",     XMAS_GARLAND,     "A fir garland with fairy lights that glow on the window you're using." },
+  { "🍪 Gingerbread", XMAS_GINGERBREAD, "An iced gingerbread cookie. Someone took a bite." },
+  { "🍬 Candy Cane",  XMAS_CANDY,       "Red, white and a little green." },
+};
+
 // Menu choices survive a restart, the way a menu bar app should.
 static void knit_save_prefs(void) {
   NSUserDefaults* d = NSUserDefaults.standardUserDefaults;
@@ -97,6 +105,16 @@ static void knit_save_prefs(void) {
     [exceptions addObject:@(knit_app_exception(i))];
   [d setBool:knit_apps_on_by_default() forKey:@"appsOnByDefault"];
   [d setObject:exceptions forKey:@"appExceptions"];
+  NSMutableDictionary* outfits = [NSMutableDictionary dictionary];
+  for (int i = 0; i < knit_app_outfit_count(); i++)
+    outfits[@(knit_app_outfit_id(i))] = @(g_xmas_style_names[knit_app_outfit_style(i)]);
+  [d setObject:outfits forKey:@"appOutfits"];
+}
+
+static int knit_outfit_named(NSString* name) {
+  for (int i = 0; i < XMAS_STYLE_COUNT; i++)
+    if ([name isEqualToString:@(g_xmas_style_names[i])]) return i;
+  return -1;
 }
 
 static void knit_load_prefs(void) {
@@ -135,6 +153,18 @@ static void knit_load_prefs(void) {
     for (id bundleID in exceptions)
       if ([bundleID isKindOfClass:NSString.class])
         knit_app_set_hidden([bundleID UTF8String], on);   // the other way from the default
+  }
+
+  // Apps with their own outfit; unknown outfits and malformed entries are skipped.
+  knit_app_outfits_clear();
+  id outfits = [d objectForKey:@"appOutfits"];
+  if ([outfits isKindOfClass:NSDictionary.class]) {
+    for (id bundleID in outfits) {
+      id name = outfits[bundleID];
+      if (![bundleID isKindOfClass:NSString.class] || ![name isKindOfClass:NSString.class]) continue;
+      int style = knit_outfit_named(name);
+      if (style >= 0) knit_app_set_outfit([bundleID UTF8String], style);
+    }
   }
 }
 
@@ -198,6 +228,27 @@ static void knit_load_prefs(void) {
   [self updateStatus];
 }
 
+// One app's outfit: everyone's (-1), its own (an xmas_style), or none (-2).
+enum { KNIT_APP_SAME = -1, KNIT_APP_NONE = -2 };
+
+- (void)chooseAppOutfit:(NSMenuItem*)sender {
+  NSArray* choice = sender.representedObject;
+  const char* bundleID = [choice[0] UTF8String];
+  int style = [choice[1] intValue];
+  bool hiddenChanged = knit_app_set_hidden(bundleID, style == KNIT_APP_NONE);
+  bool outfitChanged = style != KNIT_APP_NONE
+                       && knit_app_set_outfit(bundleID, style >= 0 ? style : -1);
+  if (!hiddenChanged && !outfitChanged) return;
+  knit_save_prefs();
+  if (hiddenChanged) knit_apps_filter_changed();
+  // Redraw every outfit: an app's windows may now need a different one, and
+  // a different amount of room round them.
+  char buf[64];
+  snprintf(buf, sizeof buf, "xmas=%s", g_xmas_style_names[g_xmas_style]);
+  knit_apply(buf);
+  [self updateStatus];
+}
+
 - (NSMenuItem*)addApp:(KnitMenuApp*)app to:(NSMenu*)menu {
   NSMenuItem* item = [[NSMenuItem alloc] initWithTitle:app.name
                                                 action:@selector(toggleApp:)
@@ -205,9 +256,31 @@ static void knit_load_prefs(void) {
   item.target = self;
   item.representedObject = app.bundleID;
   item.image = app.icon;
-  item.state = knit_app_hidden(app.bundleID.UTF8String) ? NSControlStateValueOff
-                                                        : NSControlStateValueOn;
+  const char* bundleID = app.bundleID.UTF8String;
+  bool hidden = knit_app_hidden(bundleID);
+  int own = knit_app_outfit(bundleID);
+  item.state = hidden ? NSControlStateValueOff : NSControlStateValueOn;
   item.enabled = YES;
+
+  // Its own submenu: follow everyone, wear an outfit of its own, or none.
+  NSMenu* choices = [[NSMenu alloc] initWithTitle:app.name];
+  choices.autoenablesItems = NO;
+  NSMenuItem* same = [self add:choices title:@"Same as Everyone" arg:nil on:!hidden && own < 0];
+  same.action = @selector(chooseAppOutfit:);
+  same.representedObject = @[app.bundleID, @(KNIT_APP_SAME)];
+  [choices addItem:[NSMenuItem separatorItem]];
+  for (size_t i = 0; i < sizeof knit_outfits / sizeof knit_outfits[0]; i++) {
+    NSMenuItem* outfit = [self add:choices title:@(knit_outfits[i].title) arg:nil
+                                on:!hidden && own == knit_outfits[i].style];
+    outfit.action = @selector(chooseAppOutfit:);
+    outfit.representedObject = @[app.bundleID, @(knit_outfits[i].style)];
+  }
+  [choices addItem:[NSMenuItem separatorItem]];
+  NSMenuItem* none = [self add:choices title:@"No Outfit" arg:nil on:hidden];
+  none.action = @selector(chooseAppOutfit:);
+  none.representedObject = @[app.bundleID, @(KNIT_APP_NONE)];
+  item.submenu = choices;
+
   [menu addItem:item];
   return item;
 }
@@ -286,17 +359,11 @@ static void knit_load_prefs(void) {
 
   [menu addItem:[NSMenuItem separatorItem]];
   [self addHeader:@"Outfit" to:menu];
-  const struct { const char* title; int style; const char* tip; } outfits[] = {
-    { "🧊 Ice",         XMAS_ICE,         "Clear, glassy ice with a little snow on top and icicles below." },
-    { "💡 Garland",     XMAS_GARLAND,     "A fir garland with fairy lights that glow on the window you're using." },
-    { "🍪 Gingerbread", XMAS_GINGERBREAD, "An iced gingerbread cookie. Someone took a bite." },
-    { "🍬 Candy Cane",  XMAS_CANDY,       "Red, white and a little green." },
-  };
-  for (size_t i = 0; i < sizeof outfits / sizeof outfits[0]; i++) {
-    NSMenuItem* outfit = [self add:menu title:[NSString stringWithUTF8String:outfits[i].title]
-        arg:[NSString stringWithFormat:@"xmas=%s", g_xmas_style_names[outfits[i].style]]
-        on:g_xmas_style == outfits[i].style];
-    outfit.toolTip = [NSString stringWithUTF8String:outfits[i].tip];
+  for (size_t i = 0; i < sizeof knit_outfits / sizeof knit_outfits[0]; i++) {
+    NSMenuItem* outfit = [self add:menu title:[NSString stringWithUTF8String:knit_outfits[i].title]
+        arg:[NSString stringWithFormat:@"xmas=%s", g_xmas_style_names[knit_outfits[i].style]]
+        on:g_xmas_style == knit_outfits[i].style];
+    outfit.toolTip = [NSString stringWithUTF8String:knit_outfits[i].tip];
   }
   [menu addItem:[NSMenuItem separatorItem]];
 

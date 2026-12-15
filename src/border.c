@@ -9,6 +9,17 @@
 
 extern struct settings g_settings;
 
+// A weak default so the test targets, which compile this file without the
+// ObjC module, still link. src/hidden.m provides the real lookup and
+// overrides this at link time in the app build.
+__attribute__((weak))
+int knit_pid_outfit(int pid) { (void)pid; return -1; }
+
+int border_outfit(struct border* border) {
+  int own = knit_pid_outfit(border->owner_pid);
+  return own >= 0 && own < XMAS_STYLE_COUNT ? own : g_xmas_style;
+}
+
 // The transparent slack around the band; an outfit may need more (the ice
 // outfit's snow and icicles reach outside the band).
 //
@@ -16,10 +27,10 @@ extern struct settings g_settings;
 // border window leaves a partly covered pixel row along its edges that the
 // clear below never reaches, and it shows as a faint rectangle around the
 // window (JankyBorders #173 saw the same with a fractional width).
-static float border_padding(struct settings* settings) {
+static float border_padding(struct border* border, struct settings* settings) {
   bool xmas = settings->border_style == BORDER_STYLE_KNIT && g_knit_on;
   float width = settings->border_width;
-  float pad = BORDER_PADDING + (xmas ? xmas_extra_padding(width) : 0.f);
+  float pad = BORDER_PADDING + (xmas ? xmas_extra_padding(border_outfit(border), width) : 0.f);
   return ceilf(width + pad) - width;
 }
 
@@ -86,7 +97,7 @@ static bool border_calculate_bounds(struct border* border, CGRect* frame, struct
     return false;
   }
 
-  float border_offset = - settings->border_width - border_padding(settings);
+  float border_offset = - settings->border_width - border_padding(border, settings);
   *frame = CGRectInset(window_frame, border_offset, border_offset);
 
   border->origin = frame->origin;
@@ -113,7 +124,7 @@ static void border_draw(struct border* border, CGRect frame, struct settings* se
       SLSWindowThaw(border->cid, border->wid);
       return;
     }
-    xmas_draw(border->context,
+    xmas_draw(border->context, border_outfit(border),
               border->drawing_bounds,
               border->radius,
               settings->border_width,
@@ -490,10 +501,10 @@ static void border_apply_geometry(struct border* border, CGRect window_frame) {
   }
   CGPoint origin = { .x = window_frame.origin.x
                           - settings->border_width
-                          - border_padding(settings),
+                          - border_padding(border, settings),
                      .y = window_frame.origin.y
                           - settings->border_width
-                          - border_padding(settings) };
+                          - border_padding(border, settings) };
 
   CFTypeRef transaction = SLSTransactionCreate(border->cid);
   if (transaction) {

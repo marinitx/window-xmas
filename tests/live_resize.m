@@ -21,7 +21,7 @@
 static CGError timed_bounds(int, uint32_t, CGRect*);
 static CGError timed_shape(int, uint32_t, float, float, CFTypeRef);
 static CGContextRef timed_context(int, uint32_t, CFDictionaryRef);
-static void timed_draw(CGContextRef, CGRect, float, float, bool, float, float, float, uint32_t);
+static void timed_draw(CGContextRef, int, CGRect, float, float, bool, float, float, float, uint32_t);
 static CGError timed_flush(int, uint32_t, void*);
 static CGError timed_commit(CFTypeRef, int);
 #define SLSGetWindowBounds timed_bounds
@@ -81,9 +81,9 @@ static CGContextRef timed_context(int cid, uint32_t wid, CFDictionaryRef options
   uint64_t t = now_ns(); CGContextRef c = SLWindowContextCreate(cid, wid, options);
   record(CONTEXT, now_ns() - t); return c;
 }
-static void timed_draw(CGContextRef ctx, CGRect r, float radius, float width,
+static void timed_draw(CGContextRef ctx, int style, CGRect r, float radius, float width,
                        bool focused, float dim, float grey, float tuck, uint32_t seed) {
-  uint64_t t = now_ns(); xmas_draw(ctx, r, radius, width, focused, dim, grey, tuck, seed);
+  uint64_t t = now_ns(); xmas_draw(ctx, style, r, radius, width, focused, dim, grey, tuck, seed);
   record(DRAW, now_ns() - t);
 }
 static CGError timed_flush(int cid, uint32_t wid, void* region) {
