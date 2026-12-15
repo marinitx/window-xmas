@@ -32,3 +32,22 @@ const char* knit_app_exception(int index);
 /// parsed from a path. A process without a bundle identifier cannot be
 /// listed, so it follows the default.
 bool knit_pid_hidden(int pid);
+
+// Which outfit an app wears instead of the one chosen for everyone, set from
+// its submenu in the Apps menu. Styles are enum xmas_style; -1 means the app
+// follows the outfit everyone wears. Main thread only; asserted.
+
+/// The app's own outfit, or -1.
+int knit_app_outfit(const char* bundle_id);
+/// Give the app its own outfit, or -1 to have it follow everyone again.
+/// Returns true only if this changed anything.
+bool knit_app_set_outfit(const char* bundle_id, int style);
+/// The apps with their own outfit, in the order they were chosen.
+int knit_app_outfit_count(void);
+const char* knit_app_outfit_id(int index);
+int knit_app_outfit_style(int index);
+void knit_app_outfits_clear(void);
+
+/// The outfit for a window owned by this process, or -1 to wear everyone's.
+/// Free while no app has its own outfit, the usual case.
+int knit_pid_outfit(int pid);

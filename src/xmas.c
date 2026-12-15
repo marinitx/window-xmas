@@ -812,9 +812,9 @@ static void xmas_candy(CGContextRef c, CGRect win, float radius, float band,
 
 // ---- entry points ----------------------------------------------------------
 
-float xmas_extra_padding(float band) {
+float xmas_extra_padding(int style, float band) {
   if (!isfinite(band) || band < 2.f) band = 2.f;
-  switch (g_xmas_style) {
+  switch (style) {
     case XMAS_GARLAND: return band * 0.6f;
     case XMAS_ICE:     return xmas_ice_reach(band) + 2.f;
     case XMAS_GINGERBREAD:
@@ -823,7 +823,7 @@ float xmas_extra_padding(float band) {
   }
 }
 
-void xmas_draw(CGContextRef ctx, CGRect win, float radius, float band,
+void xmas_draw(CGContextRef ctx, int style, CGRect win, float radius, float band,
                bool focused, float dim, float grey, float tuck, uint32_t seed) {
   if (!ctx || !isfinite(band) || !isfinite(radius) || !isfinite(tuck)
       || !isfinite(win.origin.x) || !isfinite(win.origin.y)
@@ -839,7 +839,7 @@ void xmas_draw(CGContextRef ctx, CGRect win, float radius, float band,
 
   CGContextSaveGState(ctx);
   CGContextSetAlpha(ctx, 1.f);
-  switch (g_xmas_style) {
+  switch (style) {
     case XMAS_GARLAND:     xmas_garland(ctx, win, radius, band, focused, t, tuck, seed); break;
     case XMAS_GINGERBREAD: xmas_gingerbread(ctx, win, radius, band, t, tuck, seed); break;
     case XMAS_ICE:         xmas_ice(ctx, win, radius, band, t, tuck, seed); break;
