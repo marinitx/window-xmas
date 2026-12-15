@@ -614,11 +614,11 @@ static void xmas_ice(CGContextRef c, CGRect win, float radius, float band,
   CGContextStrokePath(c);
   CFRelease(inner_rim);
 
-  // dispersion: light splits at both cut edges, a rose and a cyan fringe
-  // just inside the rim, and the same pair, swapped, just outside the window
+  // dispersion, kept cold: a cyan and an icy blue fringe just inside the rim,
+  // and the same pair, swapped, just outside the window
   struct { float inset; uint32_t hex; float alpha; } fringes[] = {
-    { 1.7f, 0xffff6fae, 0.55f }, { 2.8f, 0xff6fe3ff, 0.5f }, { 3.9f, 0xffb59bff, 0.3f },
-    { band - 1.6f, 0xff6fe3ff, 0.45f }, { band - 2.6f, 0xffff6fae, 0.4f },
+    { 1.7f, 0xff6fe3ff, 0.5f }, { 2.8f, 0xff9cc8ff, 0.4f },
+    { band - 1.6f, 0xff9cc8ff, 0.4f }, { band - 2.6f, 0xff6fe3ff, 0.35f },
   };
   CGContextSaveGState(c);
   CGContextSetLineWidth(c, fmaxf(0.8f, band * 0.08f));
