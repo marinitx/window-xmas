@@ -57,7 +57,7 @@ int main(int argc, char** argv) {
     { {110, 520}, {380, 250} }, { {640, 520}, {380, 250} },
     { {110, 110}, {380, 250} }, { {640, 110}, {380, 250} },
   };
-  const int styles[4] = { XMAS_SNOW, XMAS_GARLAND, XMAS_GINGERBREAD, XMAS_CANDY };
+  const int styles[4] = { XMAS_ICE, XMAS_GARLAND, XMAS_GINGERBREAD, XMAS_CANDY };
   for (int i = 0; i < 4; i++) {
     g_xmas_style = styles[i];
     CGContextBeginTransparencyLayer(c, NULL);   // each border is its own window

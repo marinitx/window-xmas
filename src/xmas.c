@@ -4,8 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-int g_xmas_style = XMAS_SNOW;
-const char* g_xmas_style_names[] = { "snow", "garland", "gingerbread", "candy" };
+int g_xmas_style = XMAS_ICE;
+const char* g_xmas_style_names[] = { "ice", "garland", "gingerbread", "candy" };
 
 // ---- shared helpers --------------------------------------------------------
 
@@ -109,32 +109,14 @@ static void xmas_dot(CGMutablePathRef p, CGPoint at, float r) {
   CGPathAddEllipseInRect(p, NULL, CGRectMake(at.x - r, at.y - r, 2 * r, 2 * r));
 }
 
-// Snow: overlapping clumps, in cool blue shadow below, lit from above.
-static void xmas_fur(CGContextRef c, struct xmas_tint t, CGMutablePathRef shade,
-                     CGMutablePathRef body, CGMutablePathRef light) {
-  CGContextSaveGState(c);
-  CGContextTranslateCTM(c, 0.4f, -0.7f);
-  xmas_fill(c, t, 0xffb4c8dc, 1.f); CGContextAddPath(c, shade); CGContextFillPath(c);
-  CGContextRestoreGState(c);
-  xmas_fill(c, t, 0xffeef4fa, 1.f); CGContextAddPath(c, body);  CGContextFillPath(c);
-  xmas_fill(c, t, 0xffffffff, 1.f); CGContextAddPath(c, light); CGContextFillPath(c);
-}
-
-static void xmas_tuft(CGMutablePathRef shade, CGMutablePathRef body, CGMutablePathRef light,
-                      CGPoint at, float r) {
-  xmas_dot(shade, at, r);
-  xmas_dot(body, at, r * 0.9f);
-  xmas_dot(light, CGPointMake(at.x - r * 0.2f, at.y + r * 0.25f), r * 0.45f);
-}
-
 // ---- stamps ----------------------------------------------------------------
 //
-// Fir needles and snow are thousands of tiny shapes: drawn one by one they cost
-// hundreds of milliseconds per full-screen redraw. Instead a few sprigs and
-// clumps are drawn once, cached, and stamped along the band, rotated to follow
+// Fir needles are thousands of tiny shapes: drawn one by one they cost
+// hundreds of milliseconds per full-screen redraw. Instead a few sprigs are
+// drawn once, cached, and stamped along the band, rotated to follow
 // it, so a redraw is a few hundred small image draws.
 
-enum { XMAS_SPRIG = 0, XMAS_FLUFF };
+enum { XMAS_SPRIG = 0 };
 #define XMAS_VARIANTS 3
 #define XMAS_STAMP_CACHE 32
 
@@ -144,7 +126,8 @@ static int g_stamp_n = 0;
 static pthread_mutex_t g_stamp_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static float xmas_stamp_size(int kind, float band) {
-  return band * (kind == XMAS_SPRIG ? 1.6f : 1.5f);
+  (void)kind;
+  return band * 1.6f;
 }
 
 static CGImageRef xmas_render_stamp(int kind, int variant, float band,
@@ -181,15 +164,6 @@ static CGImageRef xmas_render_stamp(int kind, int variant, float band,
       CGContextStrokePath(c);
       CFRelease(needles[i]);
     }
-  } else {
-    CGMutablePathRef sh = CGPathCreateMutable(), bo = CGPathCreateMutable(), li = CGPathCreateMutable();
-    for (int k = 0; k < 7; k++) {
-      CGPoint at = CGPointMake((xmas_rand(seed, k * 3) - 0.5f) * band * 0.6f,
-                               (xmas_rand(seed, k * 3 + 1) - 0.5f) * band * 0.6f);
-      xmas_tuft(sh, bo, li, at, band * (0.2f + 0.13f * xmas_rand(seed, k * 3 + 2)));
-    }
-    xmas_fur(c, t, sh, bo, li);
-    CFRelease(sh); CFRelease(bo); CFRelease(li);
   }
   CGImageRef img = CGBitmapContextCreateImage(c);
   CGContextRelease(c);
@@ -223,7 +197,7 @@ static CGImageRef xmas_stamp(int kind, int variant, float band, struct xmas_tint
   return img;
 }
 
-// Stamp a run of sprigs or tufts all the way round the middle of the band.
+// Stamp a run of sprigs all the way round the middle of the band.
 static void xmas_stamp_band(CGContextRef c, CGRect mid, float mrad, float band, int kind,
                             float step, float wander, struct xmas_tint t, uint32_t seed) {
   CGAffineTransform d = CGContextGetUserSpaceToDeviceSpaceTransform(c);
@@ -451,13 +425,19 @@ static void xmas_gingerbread(CGContextRef c, CGRect win, float radius, float ban
   CFRelease(cookie);
 }
 
-// ---- snow ------------------------------------------------------------------
+// ---- ice -------------------------------------------------------------------
+//
+// Glass rather than paint: the band is translucent, so whatever is behind
+// the window shows through, tinted cold. Light comes from the upper left, as
+// it does for the rest of macOS: a bright rim on the outer edge, a sheen along
+// the top, and a few diagonal glints. A thin, smooth layer of snow sits on
+// top, and clear icicles hang below.
 
-// How far the drift may heap up above the band, and icicles hang below it.
-static float xmas_snow_reach(float band) { return fmaxf(10.f, band * 1.7f); }
+// How far the snow may rise above the band, and icicles hang below it.
+static float xmas_ice_reach(float band) { return fmaxf(10.f, band * 1.7f); }
 
-// The top edge of the band's outer rounded rect at x, so the drift follows
-// the corners down rather than ending in a square shoulder.
+// The top edge of the band's outer rounded rect at x, so the snow follows the
+// corners down rather than ending in a square shoulder.
 static float xmas_outer_top(CGRect outer, float orad, float x) {
   float x0 = CGRectGetMinX(outer) + orad, x1 = CGRectGetMaxX(outer) - orad;
   float dx = x < x0 ? x0 - x : x > x1 ? x - x1 : 0.f;
@@ -465,145 +445,186 @@ static float xmas_outer_top(CGRect outer, float orad, float x) {
   return CGRectGetMaxY(outer) - orad + sqrtf(fmaxf(0.f, orad * orad - dx * dx));
 }
 
-static void xmas_snow(CGContextRef c, CGRect win, float radius, float band,
-                      struct xmas_tint t, float tuck, uint32_t seed) {
-  CGRect mid = CGRectInset(win, -band * 0.5f, -band * 0.5f);
-  float mrad = radius + band * 0.5f;
-  CGRect outer = CGRectInset(win, -band, -band);
-  float orad = radius + band, reach = xmas_snow_reach(band);
+static void xmas_gradient(CGContextRef c, struct xmas_tint t, uint32_t from, float a0,
+                          uint32_t to, float a1, CGPoint p0, CGPoint p1) {
+  float r0, g0, b0, r1, g1, b1;
+  xmas_rgb(t, from, &r0, &g0, &b0);
+  xmas_rgb(t, to, &r1, &g1, &b1);
+  CGFloat comps[8] = { r0, g0, b0, a0, r1, g1, b1, a1 };
+  CGFloat locs[2] = { 0.f, 1.f };
+  CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+  CGGradientRef grad = CGGradientCreateWithColorComponents(cs, comps, locs, 2);
+  CGContextDrawLinearGradient(c, grad, p0, p1, 0);
+  CGGradientRelease(grad);
+  CGColorSpaceRelease(cs);
+}
 
-  // a band of packed snow all the way round
+static void xmas_ice(CGContextRef c, CGRect win, float radius, float band,
+                     struct xmas_tint t, float tuck, uint32_t seed) {
+  CGRect mid = CGRectInset(win, -band * 0.5f, -band * 0.5f);
+  float mrad = radius + band * 0.5f, P = xmas_perimeter(mid, mrad);
+  CGRect outer = CGRectInset(win, -band, -band);
+  float orad = radius + band, reach = xmas_ice_reach(band);
+
+  // the glass: a cold, see-through tint, a touch denser towards the window
   CGContextSaveGState(c);
-  xmas_clip_ring(c, win, radius, band, tuck, band * 0.35f);
-  CGMutablePathRef base = CGPathCreateMutable();
-  CGPathAddRoundedRect(base, NULL, CGRectInset(win, -band * 0.5f + tuck * 0.5f, -band * 0.5f + tuck * 0.5f),
-                       mrad - tuck * 0.5f, mrad - tuck * 0.5f);
-  CGContextAddPath(c, base);
-  CGContextSetLineWidth(c, band + tuck);
-  xmas_stroke(c, t, 0xffdfe9f3, 1.f);
+  xmas_clip_ring(c, win, radius, band, tuck, 0.f);
+  xmas_fill(c, t, 0xffcfe4f5, 0.30f);
+  CGContextFillRect(c, CGRectInset(win, -band * 2.f, -band * 2.f));
+  CGMutablePathRef depth = CGPathCreateMutable();
+  CGPathAddRoundedRect(depth, NULL, win, radius, radius);
+  CGContextAddPath(c, depth);
+  CGContextSetLineWidth(c, band * 0.9f);
+  xmas_stroke(c, t, 0xff8fb6da, 0.22f);
   CGContextStrokePath(c);
-  CFRelease(base);
-  xmas_stamp_band(c, mid, mrad, band, XMAS_FLUFF, band * 0.38f, 0.35f, t, seed);
+  CFRelease(depth);
+
+  // sheen along the top and down the left, where the light falls
+  CGContextSaveGState(c);
+  CGContextClipToRect(c, CGRectMake(CGRectGetMinX(outer), CGRectGetMaxY(win) - tuck,
+                                    outer.size.width, band + tuck));
+  xmas_gradient(c, t, 0xffffffff, 0.55f, 0xffffffff, 0.f,
+                CGPointMake(0.f, CGRectGetMaxY(outer)), CGPointMake(0.f, CGRectGetMaxY(win)));
+  CGContextRestoreGState(c);
+  CGContextSaveGState(c);
+  CGContextClipToRect(c, CGRectMake(CGRectGetMinX(outer), CGRectGetMinY(outer),
+                                    band + tuck, outer.size.height));
+  xmas_gradient(c, t, 0xffffffff, 0.3f, 0xffffffff, 0.f,
+                CGPointMake(CGRectGetMinX(outer), 0.f), CGPointMake(CGRectGetMinX(win), 0.f));
   CGContextRestoreGState(c);
 
-  // icicles along the bottom edge, longer and shorter, pointing down
-  float y0 = CGRectGetMinY(outer) + band * 0.25f;
+  // glints: pairs of diagonal streaks, as light catches a pane
+  CGMutablePathRef glints = CGPathCreateMutable();
+  float spacing = fmaxf(60.f, band * 10.f);
+  int n = (int)fmaxf(2.f, roundf(P / spacing));
+  for (int i = 0; i < n; i++) {
+    CGPoint p, nrm;
+    xmas_walk(mid, mrad, (i + xmas_rand(seed, 7000 + i) * 0.6f) * P / n, &p, &nrm);
+    float len = band * (1.1f + 0.6f * xmas_rand(seed, 7100 + i));
+    for (int k = 0; k < 2; k++) {
+      float off = k ? band * 0.32f : 0.f, w = k ? band * 0.04f : band * 0.09f;
+      CGPoint a = CGPointMake(p.x + off - len * 0.35f, p.y - len * 0.35f);
+      CGPathMoveToPoint(glints, NULL, a.x - w, a.y + w);
+      CGPathAddLineToPoint(glints, NULL, a.x + len * 0.7f - w, a.y + len * 0.7f + w);
+      CGPathAddLineToPoint(glints, NULL, a.x + len * 0.7f + w, a.y + len * 0.7f - w);
+      CGPathAddLineToPoint(glints, NULL, a.x + w, a.y - w);
+      CGPathCloseSubpath(glints);
+    }
+  }
+  CGContextSetRGBFillColor(c, 1.f, 1.f, 1.f, 0.22f * (1.f - t.dim));
+  CGContextAddPath(c, glints);
+  CGContextFillPath(c);
+  CFRelease(glints);
+  CGContextRestoreGState(c);
+
+  // the cut edge of the glass: a crisp bright rim, and a fainter one inside it
+  CGMutablePathRef rim = CGPathCreateMutable();
+  CGPathAddRoundedRect(rim, NULL, CGRectInset(outer, 0.5f, 0.5f), orad - 0.5f, orad - 0.5f);
+  CGContextAddPath(c, rim);
+  CGContextSetLineWidth(c, 1.f);
+  CGContextSetRGBStrokeColor(c, 1.f, 1.f, 1.f, 0.75f * (1.f - t.dim));
+  CGContextStrokePath(c);
+  CFRelease(rim);
+  CGMutablePathRef inner_rim = CGPathCreateMutable();
+  float in = band * 0.3f;
+  CGPathAddRoundedRect(inner_rim, NULL, CGRectInset(outer, in, in), orad - in, orad - in);
+  CGContextAddPath(c, inner_rim);
+  CGContextSetLineWidth(c, 0.75f);
+  CGContextSetRGBStrokeColor(c, 1.f, 1.f, 1.f, 0.22f * (1.f - t.dim));
+  CGContextStrokePath(c);
+  CFRelease(inner_rim);
+
+  // clear icicles along the bottom edge, longer and shorter
+  float y0 = CGRectGetMinY(outer) + 1.f;
   float from = CGRectGetMinX(outer) + orad * 0.8f, to = CGRectGetMaxX(outer) - orad * 0.8f;
-  float gap = fmaxf(7.f, band * 0.9f);
-  CGMutablePathRef ice = CGPathCreateMutable(), gleam = CGPathCreateMutable();
+  float gap = fmaxf(8.f, band * 1.0f);
+  CGMutablePathRef ice = CGPathCreateMutable(), gleam = CGPathCreateMutable(), shade = CGPathCreateMutable();
   int k = 0;
-  for (float x = from + gap * 0.5f; x < to; x += gap * (0.7f + 0.6f * xmas_rand(seed, 3000 + k)), k++) {
-    if (xmas_rand(seed, 3100 + k) < 0.25f) continue;   // gaps, as real eaves have
-    float len = band * 0.4f + (reach - band * 0.4f) * powf(xmas_rand(seed, 3200 + k), 1.6f);
-    float w = fmaxf(2.f, band * (0.24f + 0.14f * xmas_rand(seed, 3300 + k)));
+  for (float x = from + gap * 0.5f; x < to; x += gap * (0.7f + 0.7f * xmas_rand(seed, 3000 + k)), k++) {
+    if (xmas_rand(seed, 3100 + k) < 0.35f) continue;   // gaps, as real eaves have
+    float len = band * 0.6f + (reach - band * 0.6f) * powf(xmas_rand(seed, 3200 + k), 1.2f);
+    float w = fmaxf(2.f, band * (0.34f + 0.16f * xmas_rand(seed, 3300 + k)));
     float tip = x + (xmas_rand(seed, 3400 + k) - 0.5f) * w * 0.4f;
     CGPathMoveToPoint(ice, NULL, x - w * 0.5f, y0);
     CGPathAddQuadCurveToPoint(ice, NULL, x - w * 0.3f, y0 - len * 0.55f, tip, y0 - len);
     CGPathAddQuadCurveToPoint(ice, NULL, x + w * 0.3f, y0 - len * 0.55f, x + w * 0.5f, y0);
     CGPathCloseSubpath(ice);
-    CGPathMoveToPoint(gleam, NULL, x - w * 0.18f, y0 - len * 0.1f);
-    CGPathAddLineToPoint(gleam, NULL, tip - w * 0.05f, y0 - len * 0.7f);
+    CGPathMoveToPoint(gleam, NULL, x - w * 0.22f, y0 - len * 0.08f);
+    CGPathAddQuadCurveToPoint(gleam, NULL, x - w * 0.15f, y0 - len * 0.45f, tip - w * 0.04f, y0 - len * 0.8f);
+    CGPathMoveToPoint(shade, NULL, x + w * 0.38f, y0 - len * 0.05f);
+    CGPathAddQuadCurveToPoint(shade, NULL, x + w * 0.22f, y0 - len * 0.5f, tip + w * 0.05f, y0 - len * 0.85f);
   }
-  float r0, g0, b0, r1, g1, b1;
-  xmas_rgb(t, 0xffe6f1fb, &r0, &g0, &b0);
-  xmas_rgb(t, 0xff9fc3e6, &r1, &g1, &b1);
-  CGFloat comps[8] = { r0, g0, b0, 0.95f, r1, g1, b1, 0.85f };
-  CGFloat locs[2] = { 0.f, 1.f };
-  CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-  CGGradientRef grad = CGGradientCreateWithColorComponents(cs, comps, locs, 2);
   CGContextSaveGState(c);
   CGContextAddPath(c, ice);
   CGContextClip(c);
-  CGContextDrawLinearGradient(c, grad, CGPointMake(0.f, y0), CGPointMake(0.f, y0 - reach), 0);
+  xmas_gradient(c, t, 0xffe4f2fc, 0.85f, 0xffa9cdea, 0.45f,
+                CGPointMake(0.f, y0), CGPointMake(0.f, y0 - reach));
   CGContextRestoreGState(c);
-  CGGradientRelease(grad);
-  CGColorSpaceRelease(cs);
   CGContextSetLineCap(c, kCGLineCapRound);
-  CGContextSetLineWidth(c, fmaxf(0.6f, band * 0.06f));
-  CGContextSetRGBStrokeColor(c, 1.f, 1.f, 1.f, 0.8f * (1.f - t.dim));
+  CGContextSetLineWidth(c, fmaxf(0.6f, band * 0.05f));
+  xmas_stroke(c, t, 0xff6f9cc6, 0.35f);
+  CGContextAddPath(c, shade);
+  CGContextStrokePath(c);
+  CGContextSetLineWidth(c, fmaxf(0.7f, band * 0.07f));
+  CGContextSetRGBStrokeColor(c, 1.f, 1.f, 1.f, 0.9f * (1.f - t.dim));
   CGContextAddPath(c, gleam);
   CGContextStrokePath(c);
-  CFRelease(ice); CFRelease(gleam);
+  CFRelease(ice); CFRelease(gleam); CFRelease(shade);
 
-  // a drift heaped along the top, rounding over both corners
-  float left = CGRectGetMinX(outer), right = CGRectGetMaxX(outer), span = right - left;
+  // a thin, smooth layer of snow on top, rounding over both corners
+  float left = CGRectGetMinX(outer), right = CGRectGetMaxX(outer);
   float p1 = xmas_rand(seed, 4000) * 6.28f, p2 = xmas_rand(seed, 4001) * 6.28f;
-  float f1 = 6.28f / fmaxf(40.f, band * 9.f), f2 = 6.28f / fmaxf(17.f, band * 3.7f);
+  float f1 = 6.28f / fmaxf(60.f, band * 14.f), f2 = 6.28f / fmaxf(25.f, band * 5.f);
   float taper_len = fmaxf(orad, band * 2.5f);
-  float bottom = CGRectGetMaxY(win) - tuck;
-  // Its foot starts where the corners begin to curve and runs under the
-  // window, so no edge of it crosses the band at the sides.
   float corner_y = CGRectGetMaxY(outer) - orad;
-  CGMutablePathRef drift = CGPathCreateMutable();
-  CGPathMoveToPoint(drift, NULL, CGRectGetMinX(win) + tuck, bottom);
-  CGPathAddLineToPoint(drift, NULL, left, corner_y);
-  float crest_step = 2.f;
-  int crest_n = (int)ceilf(span / crest_step) + 1;
-  float* crest = malloc(sizeof(float) * crest_n);
-  for (int i = 0; i < crest_n; i++) {
-    float x = fminf(left + i * crest_step, right);
+  CGMutablePathRef snow = CGPathCreateMutable();
+  // its foot hugs the glass, so it reads as resting on it
+  CGPathMoveToPoint(snow, NULL, left, corner_y);
+  for (float x = left; ; x += 2.f) {
+    if (x > right) x = right;
     float edge = fminf(x - left, right - x);
     float taper = edge >= taper_len ? 1.f : sinf((float)M_PI_2 * edge / taper_len);
-    float heap = band * (0.55f + 0.3f * sinf(x * f1 + p1) + 0.18f * sinf(x * f2 + p2));
-    crest[i] = xmas_outer_top(outer, orad, x) + fminf(heap, reach - band * 0.4f) * taper;
-    CGPathAddLineToPoint(drift, NULL, x, crest[i]);
+    float heap = band * (0.36f + 0.12f * sinf(x * f1 + p1) + 0.06f * sinf(x * f2 + p2));
+    CGPathAddLineToPoint(snow, NULL, x, xmas_outer_top(outer, orad, x) + heap * taper);
+    if (x >= right) break;
   }
-  CGPathAddLineToPoint(drift, NULL, right, corner_y);
-  CGPathAddLineToPoint(drift, NULL, CGRectGetMaxX(win) - tuck, bottom);
-  CGPathCloseSubpath(drift);
-
-  // soft light from above: brightest at the crest, bluer underneath
-  float r2, g2, b2, r3, g3, b3;
-  xmas_rgb(t, 0xfff8fbfe, &r2, &g2, &b2);
-  xmas_rgb(t, 0xffd6e4f1, &r3, &g3, &b3);
-  CGFloat dcomps[8] = { r2, g2, b2, 1.f, r3, g3, b3, 1.f };
-  CGColorSpaceRef dcs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-  CGGradientRef dgrad = CGGradientCreateWithColorComponents(dcs, dcomps, locs, 2);
+  for (float x = right; ; x -= 2.f) {
+    if (x < left) x = left;
+    float edge = fminf(x - left, right - x);
+    float taper = edge >= taper_len ? 1.f : sinf((float)M_PI_2 * edge / taper_len);
+    float sink = band * 0.22f * taper;   // a little way down onto the glass
+    CGPathAddLineToPoint(snow, NULL, x, xmas_outer_top(outer, orad, x) - sink);
+    if (x <= left) break;
+  }
+  CGPathCloseSubpath(snow);
   CGContextSaveGState(c);
-  CGContextAddPath(c, drift);
+  CGContextAddPath(c, snow);
   CGContextClip(c);
-  CGContextDrawLinearGradient(c, dgrad, CGPointMake(0.f, CGRectGetMaxY(outer) + reach),
-                              CGPointMake(0.f, CGRectGetMaxY(outer) - band),
-                              kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation);
+  xmas_gradient(c, t, 0xfffdfeff, 0.97f, 0xffdbe7f2, 0.95f,
+                CGPointMake(0.f, CGRectGetMaxY(outer) + band * 0.5f),
+                CGPointMake(0.f, CGRectGetMaxY(outer) - band * 0.25f));
   CGContextRestoreGState(c);
-  CGGradientRelease(dgrad);
-  CGColorSpaceRelease(dcs);
-  CFRelease(drift);
+  CFRelease(snow);
 
-  // clumps along the crest, the same snow as the band, so its edge is soft
-  CGAffineTransform d = CGContextGetUserSpaceToDeviceSpaceTransform(c);
-  float scale = fminf(4.f, fmaxf(1.f, ceilf(hypotf(d.a, d.b))));
-  float S = xmas_stamp_size(XMAS_FLUFF, band);
-  CGImageRef clumps[XMAS_VARIANTS];
-  for (int v = 0; v < XMAS_VARIANTS; v++) clumps[v] = xmas_stamp(XMAS_FLUFF, v, band, t, scale);
-  float clump_step = fmaxf(3.f, band * 0.42f);
-  for (int i = 0; (float)i * clump_step <= span; i++) {
-    float x = left + i * clump_step + (xmas_rand(seed, 6000 + i) - 0.5f) * clump_step * 0.6f;
-    if (x < left + orad * 0.3f || x > right - orad * 0.3f) continue;
-    int ci = (int)fminf(crest_n - 1, fmaxf(0.f, roundf((x - left) / crest_step)));
-    CGImageRef img = clumps[(int)(xmas_rand(seed, 6100 + i) * XMAS_VARIANTS) % XMAS_VARIANTS];
-    if (!img) continue;
-    CGContextSaveGState(c);
-    CGContextTranslateCTM(c, x, crest[ci] - band * 0.28f);
-    CGContextRotateCTM(c, (xmas_rand(seed, 6200 + i) - 0.5f) * 1.2f);
-    CGContextDrawImage(c, CGRectMake(-S * 0.5f, -S * 0.5f, S, S), img);
-    CGContextRestoreGState(c);
+  // a few frost crystals glinting on the glass
+  CGMutablePathRef frost = CGPathCreateMutable();
+  int crystals = (int)(P / fmaxf(30.f, band * 5.f));
+  for (int i = 0; i < crystals; i++) {
+    CGPoint p, nrm;
+    xmas_walk(mid, mrad, xmas_rand(seed, 8000 + i) * P, &p, &nrm);
+    CGPoint at = xmas_along(p, nrm, (xmas_rand(seed, 8100 + i) - 0.2f) * band * 0.6f);
+    float r = band * (0.12f + 0.1f * xmas_rand(seed, 8200 + i));
+    for (int arm = 0; arm < 3; arm++) {
+      float a = arm * (float)M_PI / 3.f + xmas_rand(seed, 8300 + i);
+      CGPathMoveToPoint(frost, NULL, at.x - cosf(a) * r, at.y - sinf(a) * r);
+      CGPathAddLineToPoint(frost, NULL, at.x + cosf(a) * r, at.y + sinf(a) * r);
+    }
   }
-  for (int v = 0; v < XMAS_VARIANTS; v++) if (clumps[v]) CGImageRelease(clumps[v]);
-  free(crest);
-
-  // glints, so it reads as fresh snow rather than paint
-  CGMutablePathRef glints = CGPathCreateMutable();
-  int n = (int)(span / fmaxf(6.f, band * 0.8f));
-  for (int i = 0; i < n; i++) {
-    float x = left + xmas_rand(seed, 5000 + i) * span;
-    float y = xmas_outer_top(outer, orad, x) - band * 0.9f + xmas_rand(seed, 5100 + i) * band * 1.4f;
-    xmas_dot(glints, CGPointMake(x, y), fmaxf(0.45f, band * (0.03f + 0.04f * xmas_rand(seed, 5200 + i))));
-  }
-  xmas_fill(c, t, 0xff9ebfe0, 0.9f);
-  CGContextAddPath(c, glints);
-  CGContextFillPath(c);
-  CFRelease(glints);
+  CGContextSetLineWidth(c, fmaxf(0.5f, band * 0.045f));
+  CGContextSetRGBStrokeColor(c, 1.f, 1.f, 1.f, 0.7f * (1.f - t.dim));
+  CGContextAddPath(c, frost);
+  CGContextStrokePath(c);
+  CFRelease(frost);
 }
 
 // ---- candy cane ------------------------------------------------------------
@@ -667,7 +688,7 @@ float xmas_extra_padding(float band) {
   if (!isfinite(band) || band < 2.f) band = 2.f;
   switch (g_xmas_style) {
     case XMAS_GARLAND: return band * 0.6f;
-    case XMAS_SNOW:    return xmas_snow_reach(band) + 2.f;
+    case XMAS_ICE:     return xmas_ice_reach(band) + 2.f;
     case XMAS_GINGERBREAD:
     case XMAS_CANDY:   return 2.f;
     default:           return 0.f;
@@ -693,7 +714,7 @@ void xmas_draw(CGContextRef ctx, CGRect win, float radius, float band,
   switch (g_xmas_style) {
     case XMAS_GARLAND:     xmas_garland(ctx, win, radius, band, focused, t, tuck, seed); break;
     case XMAS_GINGERBREAD: xmas_gingerbread(ctx, win, radius, band, t, tuck, seed); break;
-    case XMAS_SNOW:        xmas_snow(ctx, win, radius, band, t, tuck, seed); break;
+    case XMAS_ICE:         xmas_ice(ctx, win, radius, band, t, tuck, seed); break;
     case XMAS_CANDY:       xmas_candy(ctx, win, radius, band, t, tuck); break;
     default: break;
   }

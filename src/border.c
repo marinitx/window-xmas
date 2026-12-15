@@ -9,8 +9,8 @@
 
 extern struct settings g_settings;
 
-// The transparent slack around the band; an outfit may need more (the snow
-// drift and icicles reach outside the band).
+// The transparent slack around the band; an outfit may need more (the ice
+// outfit's snow and icicles reach outside the band).
 static float border_padding(struct settings* settings) {
   bool xmas = settings->border_style == BORDER_STYLE_KNIT && g_knit_on;
   return BORDER_PADDING + (xmas ? xmas_extra_padding(settings->border_width) : 0.f);

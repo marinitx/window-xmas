@@ -6,15 +6,15 @@
 // Christmas outfits for windows.
 //
 // Everything sits in the ring between the window and that rect
-// grown by `band`, so it follows the window's real corner radius. The snow
-// is the one exception: its drift heaps up above and icicles hang below the
+// grown by `band`, so it follows the window's real corner radius. The ice
+// is the one exception: its snow rises above and icicles hang below the
 // ring, so the border window grows by xmas_extra_padding() to make room.
 //
 // Drawing coordinates are the border window's: bottom-left origin, so the top
 // of the window on screen is CGRectGetMaxY(win).
 
 enum xmas_style {
-  XMAS_SNOW = 0,     // fresh snow, a drift on top and icicles below
+  XMAS_ICE = 0,      // glassy ice, a little snow on top and icicles below
   XMAS_GARLAND,      // fir garland with fairy lights
   XMAS_GINGERBREAD,  // gingerbread cookie with royal icing, one bite missing
   XMAS_CANDY,        // candy cane stripes

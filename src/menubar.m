@@ -101,7 +101,7 @@ static void knit_save_prefs(void) {
 
 static void knit_load_prefs(void) {
   NSUserDefaults* d = NSUserDefaults.standardUserDefaults;
-  [d registerDefaults:@{ @"on": @YES, @"width": @12.0f, @"outfit": @"snow",
+  [d registerDefaults:@{ @"on": @YES, @"width": @12.0f, @"outfit": @"ice",
                          @"appsOnByDefault": @YES, @"appExceptions": @[] }];
   char buf[128];
 
@@ -287,7 +287,7 @@ static void knit_load_prefs(void) {
   [menu addItem:[NSMenuItem separatorItem]];
   [self addHeader:@"Outfit" to:menu];
   const struct { const char* title; int style; const char* tip; } outfits[] = {
-    { "❄️ Snow",        XMAS_SNOW,        "Fresh snow, heaped on top with icicles hanging below." },
+    { "🧊 Ice",         XMAS_ICE,         "Clear, glassy ice with a little snow on top and icicles below." },
     { "💡 Garland",     XMAS_GARLAND,     "A fir garland with fairy lights that glow on the window you're using." },
     { "🍪 Gingerbread", XMAS_GINGERBREAD, "An iced gingerbread cookie. Someone took a bite." },
     { "🍬 Candy Cane",  XMAS_CANDY,       "Red, white and a little green." },

@@ -14,5 +14,5 @@ controls, the border width and inactive-window settings, and the window
 tracking refinements. The knitted sweaters, app colourways and pattern
 catalogue are not included.
 
-Window Xmas adds the Christmas outfits (snow, garland, gingerbread and
+Window Xmas adds the Christmas outfits (ice, garland, gingerbread and
 candy cane), their renderer, the menu and the app icon.
