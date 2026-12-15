@@ -11,9 +11,16 @@ extern struct settings g_settings;
 
 // The transparent slack around the band; an outfit may need more (the ice
 // outfit's snow and icicles reach outside the band).
+//
+// Rounded so band plus padding is a whole number of points. A fractional
+// border window leaves a partly covered pixel row along its edges that the
+// clear below never reaches, and it shows as a faint rectangle around the
+// window (JankyBorders #173 saw the same with a fractional width).
 static float border_padding(struct settings* settings) {
   bool xmas = settings->border_style == BORDER_STYLE_KNIT && g_knit_on;
-  return BORDER_PADDING + (xmas ? xmas_extra_padding(settings->border_width) : 0.f);
+  float width = settings->border_width;
+  float pad = BORDER_PADDING + (xmas ? xmas_extra_padding(width) : 0.f);
+  return ceilf(width + pad) - width;
 }
 
 struct settings* border_get_settings(struct border* border) {
@@ -97,7 +104,8 @@ static void border_draw(struct border* border, CGRect frame, struct settings* se
   border->needs_redraw = false;
 
   if (settings->border_style == BORDER_STYLE_KNIT) {
-    CGContextClearRect(border->context, frame);
+    // Past the frame too, so no stale pixel survives at a rounded-up edge.
+    CGContextClearRect(border->context, CGRectInset(frame, -2.f, -2.f));
     if (!g_knit_on) {
       CGContextFlush(border->context);
       CGContextRestoreGState(border->context);
