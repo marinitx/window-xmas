@@ -459,6 +459,44 @@ static void xmas_gradient(CGContextRef c, struct xmas_tint t, uint32_t from, flo
   CGColorSpaceRelease(cs);
 }
 
+// A seamless tile of frost, in device pixels: fine white specks and a few
+// soft hazy patches, transparent in between. White on clear, so neither the
+// outfit's colours nor greying apply; dimming lowers its alpha. One per scale.
+#define XMAS_FROST_TILE 128
+static CGImageRef g_frost[5];
+static pthread_mutex_t g_frost_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static CGImageRef xmas_frost_tile(float scale) {
+  int s = (int)fminf(4.f, fmaxf(1.f, scale));
+  pthread_mutex_lock(&g_frost_lock);
+  if (!g_frost[s]) {
+    int n = XMAS_FROST_TILE;
+    CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef c = CGBitmapContextCreate(NULL, n, n, 8, 0, cs,
+        kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Host);
+    CGColorSpaceRelease(cs);
+    if (c) {
+      // every mark is drawn at each wrap offset, so the tile stays seamless
+      for (int i = 0; i < 70 + 40 * s; i++) {
+        float x = xmas_rand(0xf205u, i * 4) * n, y = xmas_rand(0xf205u, i * 4 + 1) * n;
+        bool haze = i % 11 == 0;
+        float r = haze ? s * (2.5f + 3.f * xmas_rand(0xf205u, i * 4 + 2))
+                       : s * (0.25f + 0.55f * xmas_rand(0xf205u, i * 4 + 2));
+        float a = haze ? 0.07f : 0.2f + 0.45f * xmas_rand(0xf205u, i * 4 + 3);
+        CGContextSetRGBFillColor(c, 1.f, 1.f, 1.f, a);
+        for (int oy = -1; oy <= 1; oy++)
+          for (int ox = -1; ox <= 1; ox++)
+            CGContextFillEllipseInRect(c, CGRectMake(x + ox * n - r, y + oy * n - r, 2 * r, 2 * r));
+      }
+      g_frost[s] = CGBitmapContextCreateImage(c);
+      CGContextRelease(c);
+    }
+  }
+  CGImageRef img = g_frost[s] ? CGImageRetain(g_frost[s]) : NULL;
+  pthread_mutex_unlock(&g_frost_lock);
+  return img;
+}
+
 static void xmas_ice(CGContextRef c, CGRect win, float radius, float band,
                      struct xmas_tint t, float tuck, uint32_t seed) {
   CGRect mid = CGRectInset(win, -band * 0.5f, -band * 0.5f);
@@ -477,6 +515,48 @@ static void xmas_ice(CGContextRef c, CGRect win, float radius, float band,
   CGContextSetLineWidth(c, band * 0.9f);
   xmas_stroke(c, t, 0xff8fb6da, 0.22f);
   CGContextStrokePath(c);
+
+  // frost: a fine icy grain, tiled down each side so the work stays narrow
+  // (a tiled draw fills its clip's whole bounding box)
+  CGAffineTransform dev = CGContextGetUserSpaceToDeviceSpaceTransform(c);
+  float scale = fminf(4.f, fmaxf(1.f, ceilf(hypotf(dev.a, dev.b))));
+  CGImageRef grain = xmas_frost_tile(scale);
+  if (grain) {
+    float tile = XMAS_FROST_TILE / scale, strip = band + tuck;
+    const CGRect sides[4] = {
+      CGRectMake(CGRectGetMinX(outer), CGRectGetMaxY(win) - tuck, outer.size.width, strip),
+      CGRectMake(CGRectGetMinX(outer), CGRectGetMinY(outer), outer.size.width, strip),
+      CGRectMake(CGRectGetMinX(outer), CGRectGetMinY(win) + tuck, strip, win.size.height - 2 * tuck),
+      CGRectMake(CGRectGetMaxX(win) - tuck, CGRectGetMinY(win) + tuck, strip, win.size.height - 2 * tuck),
+    };
+    CGContextSetAlpha(c, 1.f - t.dim);
+    for (int i = 0; i < 4; i++) {
+      CGContextSaveGState(c);
+      CGContextClipToRect(c, sides[i]);
+      CGContextDrawTiledImage(c, CGRectMake(0.f, 0.f, tile, tile), grain);
+      CGContextRestoreGState(c);
+    }
+    CGContextSetAlpha(c, 1.f);
+    CGImageRelease(grain);
+  }
+
+  // bevel: the glass catches more light at its outer edge, and is deeper
+  // and bluer where it meets the window
+  CGMutablePathRef bevel = CGPathCreateMutable();
+  CGPathAddRoundedRect(bevel, NULL, outer, orad, orad);
+  for (int i = 0; i < 3; i++) {
+    CGContextAddPath(c, bevel);
+    CGContextSetLineWidth(c, band * (1.f - 0.35f * i));
+    CGContextSetRGBStrokeColor(c, 1.f, 1.f, 1.f, 0.08f * (1.f - t.dim));
+    CGContextStrokePath(c);
+  }
+  CFRelease(bevel);
+  for (int i = 0; i < 2; i++) {
+    CGContextAddPath(c, depth);
+    CGContextSetLineWidth(c, band * (0.7f - 0.3f * i));
+    xmas_stroke(c, t, 0xff4f7fb0, 0.08f);
+    CGContextStrokePath(c);
+  }
   CFRelease(depth);
 
   // sheen along the top and down the left, where the light falls
@@ -533,6 +613,54 @@ static void xmas_ice(CGContextRef c, CGRect win, float radius, float band,
   CGContextSetRGBStrokeColor(c, 1.f, 1.f, 1.f, 0.22f * (1.f - t.dim));
   CGContextStrokePath(c);
   CFRelease(inner_rim);
+
+  // dispersion: light splits at both cut edges, a rose and a cyan fringe
+  // just inside the rim, and the same pair, swapped, just outside the window
+  struct { float inset; uint32_t hex; float alpha; } fringes[] = {
+    { 1.7f, 0xffff6fae, 0.55f }, { 2.8f, 0xff6fe3ff, 0.5f }, { 3.9f, 0xffb59bff, 0.3f },
+    { band - 1.6f, 0xff6fe3ff, 0.45f }, { band - 2.6f, 0xffff6fae, 0.4f },
+  };
+  CGContextSaveGState(c);
+  CGContextSetLineWidth(c, fmaxf(0.8f, band * 0.08f));
+  for (size_t i = 0; i < sizeof fringes / sizeof fringes[0]; i++) {
+    float f = fminf(fringes[i].inset, band - 0.5f);
+    if (f <= 0.5f) continue;
+    CGMutablePathRef fringe = CGPathCreateMutable();
+    CGPathAddRoundedRect(fringe, NULL, CGRectInset(outer, f, f), fmaxf(0.f, orad - f), fmaxf(0.f, orad - f));
+    CGContextAddPath(c, fringe);
+    xmas_stroke(c, t, fringes[i].hex, fringes[i].alpha);
+    CGContextStrokePath(c);
+    CFRelease(fringe);
+  }
+  CGContextRestoreGState(c);
+
+  // splay: a soft bloom spreading out from the rim, and bright specular arcs
+  // where the light strikes the top-left corner and leaves at the bottom-right
+  for (int i = 1; i <= 3; i++) {
+    float g = i * fmaxf(1.f, band * 0.12f);
+    CGMutablePathRef bloom = CGPathCreateMutable();
+    CGPathAddRoundedRect(bloom, NULL, CGRectInset(outer, -g, -g), orad + g, orad + g);
+    CGContextAddPath(c, bloom);
+    CGContextSetLineWidth(c, fmaxf(1.5f, band * 0.15f));
+    CGContextSetRGBStrokeColor(c, 0.85f, 0.94f, 1.f, (0.13f - 0.035f * i) * (1.f - t.dim));
+    CGContextStrokePath(c);
+    CFRelease(bloom);
+  }
+  const struct { float cx, cy, a0, a1, alpha; } arcs[2] = {
+    { CGRectGetMinX(outer) + orad, CGRectGetMaxY(outer) - orad, 0.58f, 0.95f, 0.95f },   // top left
+    { CGRectGetMaxX(outer) - orad, CGRectGetMinY(outer) + orad, 1.58f, 1.95f, 0.55f },   // bottom right
+  };
+  CGContextSetLineCap(c, kCGLineCapRound);
+  for (int i = 0; i < 2; i++) {
+    float r = fmaxf(1.f, orad - 1.2f);
+    for (int pass = 0; pass < 2; pass++) {
+      CGContextBeginPath(c);
+      CGContextAddArc(c, arcs[i].cx, arcs[i].cy, r, arcs[i].a0 * (float)M_PI, arcs[i].a1 * (float)M_PI, 0);
+      CGContextSetLineWidth(c, pass ? fmaxf(1.2f, band * 0.12f) : fmaxf(4.f, band * 0.45f));
+      CGContextSetRGBStrokeColor(c, 1.f, 1.f, 1.f, arcs[i].alpha * (pass ? 1.f : 0.25f) * (1.f - t.dim));
+      CGContextStrokePath(c);
+    }
+  }
 
   // clear icicles along the bottom edge, longer and shorter
   float y0 = CGRectGetMinY(outer) + 1.f;
