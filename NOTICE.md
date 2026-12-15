@@ -1,5 +1,8 @@
 # Attribution
 
+Window Xmas is a modified version of Window Sweaters, changed by Marina
+Higueras ([@marinitx](https://github.com/marinitx)) from December 2026.
+
 Window Xmas is derived from **Window Sweaters** by Sara Gordic:
 https://github.com/saragordic/window-sweaters
 
