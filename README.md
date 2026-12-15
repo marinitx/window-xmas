@@ -3,11 +3,11 @@
 Una app pequeñita para macOS que viste tus ventanas de Navidad.
 Elige un disfraz desde la barra de menús y todas tus ventanas lo llevan puesto.
 
-![Cuatro ventanas, cada una con un disfraz: gorro de Papá Noel, guirnalda con luces, galleta de jengibre y bastón de caramelo](docs/preview.png)
+![Cuatro ventanas, cada una con un disfraz: nieve, guirnalda con luces, galleta de jengibre y bastón de caramelo](docs/preview.png)
 
 ## Los disfraces
 
-- **🎅 Santa Hat**: ribete de pelo blanco alrededor y un gorro rojo con pompón en la esquina.
+- **❄️ Snow**: nieve mullida alrededor, un montón acumulado encima de la ventana y carámbanos colgando por debajo.
 - **💡 Garland**: guirnalda de pino con lucecitas que brillan en la ventana que estás usando.
 - **🍪 Gingerbread**: galleta de jengibre con glaseado, gominolas… y un mordisco.
 - **🍬 Candy Cane**: rayas rojas, blancas y un poco de verde.

@@ -166,7 +166,7 @@ uint32_t parse_settings(struct settings* settings, int count, char** arguments) 
       for (int k = 0; k < XMAS_STYLE_COUNT; k++) {
         if (strcmp(arguments[i] + 5, g_xmas_style_names[k]) == 0) g_xmas_style = k;
       }
-      // the Santa hat changes how much room the border window needs
+      // outfits differ in how much room the border window needs
       update_mask |= BORDER_UPDATE_MASK_ALL;
     }
     else if (strcmp(arguments[i], "knit=on") == 0) {

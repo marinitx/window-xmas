@@ -9,7 +9,7 @@ Do not run live-window probes unattended: they create visible temporary windows.
 - Keep `CFBundleIdentifier` as **`local.windowxmas.app`**: saved preferences
   live under it. Window Sweaters found that an identifier without the `.app`
   suffix failed menu-bar hosting on its development Mac.
-- The default border width is 12 pt and the default outfit is the Santa hat.
+- The default border width is 12 pt and the default outfit is snow.
   A default change must not overwrite a user's saved selection.
 - AppKit UI, tracked-window state and geometry updates belong on the main thread.
   Keep slow window-list collection off it. Preserve resize suppression and
