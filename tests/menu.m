@@ -227,28 +227,28 @@ int main(void) {
     NSMenu* menu = [[NSMenu alloc] initWithTitle:@"Test"];
     menu.autoenablesItems = NO;
     [controller rebuild:menu];
-    NSArray* expected = @[@"Show Christmas Outfits", @"-", @"Outfit", @"🎅 Santa Hat", @"💡 Garland",
+    NSArray* expected = @[@"Show Christmas Outfits", @"-", @"Outfit", @"🧊 Ice", @"💡 Garland",
                           @"🍪 Gingerbread", @"🍬 Candy Cane", @"-", @"Apps", @"Border Width",
                           @"Inactive Windows", @"-", @"Quit Window Xmas"];
     assert([titles(menu) isEqualToArray:expected]);
     check_actions(menu);
 
-    // Outfits: exactly one ticked, Santa by default; a pick applies and is saved.
-    assert(g_xmas_style == XMAS_SANTA && [menu itemWithTitle:@"🎅 Santa Hat"].state == NSControlStateValueOn);
+    // Outfits: exactly one ticked, Ice by default; a pick applies and is saved.
+    assert(g_xmas_style == XMAS_ICE && [menu itemWithTitle:@"🧊 Ice"].state == NSControlStateValueOn);
     assert(checked_count(menu) == 1 + 1 + 1 + 1);   // master switch, outfit, width, inactive look
     [controller apply:[menu itemWithTitle:@"🍪 Gingerbread"]];
     assert(g_xmas_style == XMAS_GINGERBREAD);
     assert([[defaults stringForKey:@"outfit"] isEqualToString:@"gingerbread"]);
     [controller rebuild:menu];
     assert([menu itemWithTitle:@"🍪 Gingerbread"].state == NSControlStateValueOn);
-    assert([menu itemWithTitle:@"🎅 Santa Hat"].state == NSControlStateValueOff);
-    g_xmas_style = XMAS_SANTA;
+    assert([menu itemWithTitle:@"🧊 Ice"].state == NSControlStateValueOff);
+    g_xmas_style = XMAS_ICE;
     knit_load_prefs();                       // a restart brings the saved outfit back
     assert(g_xmas_style == XMAS_GINGERBREAD);
     [defaults setObject:@"tinsel" forKey:@"outfit"];   // unknown names change nothing
     knit_load_prefs();
     assert(g_xmas_style == XMAS_GINGERBREAD);
-    [controller apply:[menu itemWithTitle:@"🎅 Santa Hat"]];
+    [controller apply:[menu itemWithTitle:@"🧊 Ice"]];
 
     // The master switch pauses every outfit, and says so.
     [controller toggle:[menu itemAtIndex:0]];
