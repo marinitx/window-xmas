@@ -125,6 +125,7 @@ pid_t g_pid = 1;
 int g_knit_trace;
 float g_knit_dim, g_knit_grey;
 int g_xmas_style;
+int border_outfit(struct border* border) { (void)border; return g_xmas_style; }
 CFArrayRef (*JBSLSWindowIteratorGetCornerRadii)(CFTypeRef);
 static int created, destroyed;
 

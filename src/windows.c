@@ -293,7 +293,7 @@ static bool windows_window_focus(struct table* windows, uint32_t wid) {
           // repainting both entire borders.
           if (border_get_settings(border)->border_style != BORDER_STYLE_KNIT
               || g_knit_dim > 0.f || g_knit_grey > 0.f
-              || g_xmas_style == XMAS_GARLAND) border->needs_redraw = true;
+              || border_outfit(border) == XMAS_GARLAND) border->needs_redraw = true;
           border_update(border, true);
         }
 
@@ -302,7 +302,7 @@ static bool windows_window_focus(struct table* windows, uint32_t wid) {
           border->metadata_dirty = true;
           if (border_get_settings(border)->border_style != BORDER_STYLE_KNIT
               || g_knit_dim > 0.f || g_knit_grey > 0.f
-              || g_xmas_style == XMAS_GARLAND) border->needs_redraw = true;
+              || border_outfit(border) == XMAS_GARLAND) border->needs_redraw = true;
           border_update(border, true);
         }
 

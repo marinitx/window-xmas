@@ -136,3 +136,5 @@ void border_hide(struct border* border);
 void border_unhide(struct border* border);
 
 struct settings* border_get_settings(struct border* border);
+/// The outfit this window wears: its app's own, or the one everyone wears.
+int border_outfit(struct border* border);

@@ -44,8 +44,8 @@ float g_knit_dim, g_knit_grey;
 int g_xmas_style;
 mach_port_t g_server_port;
 static int draws;
-float xmas_extra_padding(float band) { return 0.f; }
-void xmas_draw(CGContextRef c, CGRect r, float radius, float band, bool focused,
+float xmas_extra_padding(int style, float band) { return 0.f; }
+void xmas_draw(CGContextRef c, int style, CGRect r, float radius, float band, bool focused,
                float dim, float grey, float tuck, uint32_t seed) { draws++; }
 
 static int released_surfaces;

@@ -91,6 +91,12 @@ static NSMenu* submenu(NSMenu* menu, NSString* title) {
   assert(item && item.submenu);
   return item.submenu;
 }
+// Apps ticked in the Apps menu, not counting the ticks in their own submenus.
+static int apps_on(NSMenu* menu) {
+  int count = 0;
+  for (NSMenuItem* item in menu.itemArray) count += item.submenu && item.state == NSControlStateValueOn;
+  return count;
+}
 static int checked_count(NSMenu* menu) {
   int count = 0;
   for (NSMenuItem* item in menu.itemArray) {
@@ -155,7 +161,7 @@ static void test_apps(KnitMenu* controller, NSMenu* menu) {
   // Case-insensitive, localised order; every app starts on; nothing to turn on.
   assert([titles(apps) isEqualToArray:(@[@"Figma", @"finder", @"Safari", @"-",
                                           @"Turn On for All Apps", @"Turn Off for All Apps"])]);
-  assert(checked_count(apps) == 3);
+  assert(apps_on(apps) == 3);
   assert(![apps itemWithTitle:@"Turn On for All Apps"].enabled);
   assert([apps itemWithTitle:@"Turn Off for All Apps"].enabled);
   check_actions(menu);
@@ -167,7 +173,7 @@ static void test_apps(KnitMenu* controller, NSMenu* menu) {
   [controller rebuild:menu];
   apps = submenu(menu, @"Apps");
   assert([apps itemWithTitle:@"Safari"].state == NSControlStateValueOff);
-  assert(checked_count(apps) == 2);
+  assert(apps_on(apps) == 2);
   assert([apps itemWithTitle:@"Turn On for All Apps"].enabled);   // both now do something
   assert([apps itemWithTitle:@"Turn Off for All Apps"].enabled);
   check_actions(menu);
@@ -182,7 +188,7 @@ static void test_apps(KnitMenu* controller, NSMenu* menu) {
   assert(filter_changes == 3 && !knit_apps_on_by_default() && !saved_on_by_default());
   [controller rebuild:menu];
   apps = submenu(menu, @"Apps");
-  assert(checked_count(apps) == 0);
+  assert(apps_on(apps) == 0);
   assert([apps itemWithTitle:@"Turn On for All Apps"].enabled);
   assert(![apps itemWithTitle:@"Turn Off for All Apps"].enabled);
   check_actions(menu);
@@ -191,7 +197,7 @@ static void test_apps(KnitMenu* controller, NSMenu* menu) {
   assert(!saved_on_by_default() && [saved_exceptions() isEqualToArray:@[@"com.figma.Desktop"]]);
   [controller rebuild:menu];
   apps = submenu(menu, @"Apps");
-  assert(checked_count(apps) == 1 && [apps itemWithTitle:@"Figma"].state == NSControlStateValueOn);
+  assert(apps_on(apps) == 1 && [apps itemWithTitle:@"Figma"].state == NSControlStateValueOn);
 
   // Restored at launch, in both modes; anything malformed is ignored.
   knit_apps_set_all(true);
@@ -218,6 +224,59 @@ static void test_apps(KnitMenu* controller, NSMenu* menu) {
   assert([titles(submenu(menu, @"Apps")) isEqualToArray:(@[@"No Available Apps", @"-",
           @"Turn On for All Apps", @"Turn Off for All Apps"])]);
   knit_apps_set_all(true);
+}
+
+// Each app can follow everyone's outfit, wear its own, or go without.
+static void test_app_outfits(KnitMenu* controller, NSMenu* menu) {
+  KnitTestDefaults* d = [KnitTestDefaults standardUserDefaults];
+  knit_apps_set_all(true);
+  knit_app_outfits_clear();
+  g_xmas_style = XMAS_ICE;
+  running_apps = [NSMutableArray arrayWithArray:@[
+    fake_app(@"com.figma.Desktop", @"Figma"), fake_app(@"com.anthropic.claudefordesktop", @"Claude")]];
+  [controller rebuild:menu];
+  NSMenu* figma = submenu(submenu(menu, @"Apps"), @"Figma");
+  assert([titles(figma) isEqualToArray:(@[@"Same as Everyone", @"-", @"🧊 Ice", @"💡 Garland",
+          @"🍪 Gingerbread", @"🍬 Candy Cane", @"-", @"No Outfit"])]);
+  assert(checked_count(figma) == 1 && [figma itemWithTitle:@"Same as Everyone"].state == NSControlStateValueOn);
+  check_actions(menu);
+
+  // Its own outfit: saved by bundle identifier, and everyone else's is untouched.
+  [controller chooseAppOutfit:[figma itemWithTitle:@"🍪 Gingerbread"]];
+  assert(knit_app_outfit("com.figma.Desktop") == XMAS_GINGERBREAD && g_xmas_style == XMAS_ICE);
+  assert([d.values[@"appOutfits"][@"com.figma.Desktop"] isEqualToString:@"gingerbread"]);
+  [controller rebuild:menu];
+  figma = submenu(submenu(menu, @"Apps"), @"Figma");
+  assert(checked_count(figma) == 1 && [figma itemWithTitle:@"🍪 Gingerbread"].state == NSControlStateValueOn);
+  assert([submenu(menu, @"Apps") itemWithTitle:@"Figma"].state == NSControlStateValueOn);
+
+  // No Outfit hides the app's windows; picking an outfit brings them back.
+  filter_changes = 0;
+  [controller chooseAppOutfit:[figma itemWithTitle:@"No Outfit"]];
+  assert(knit_app_hidden("com.figma.Desktop") && filter_changes == 1);
+  [controller rebuild:menu];
+  figma = submenu(submenu(menu, @"Apps"), @"Figma");
+  assert(checked_count(figma) == 1 && [figma itemWithTitle:@"No Outfit"].state == NSControlStateValueOn);
+  assert([submenu(menu, @"Apps") itemWithTitle:@"Figma"].state == NSControlStateValueOff);
+  [controller chooseAppOutfit:[figma itemWithTitle:@"💡 Garland"]];
+  assert(!knit_app_hidden("com.figma.Desktop") && filter_changes == 2);
+  assert(knit_app_outfit("com.figma.Desktop") == XMAS_GARLAND);
+
+  // Restored at launch; unknown outfits and malformed entries are skipped.
+  knit_app_outfits_clear();
+  knit_load_prefs();
+  assert(knit_app_outfit("com.figma.Desktop") == XMAS_GARLAND);
+  d.values[@"appOutfits"] = @{ @"com.figma.Desktop": @"tinsel",
+                               @"com.anthropic.claudefordesktop": @"candy", @"com.example": @3 };
+  knit_load_prefs();
+  assert(knit_app_outfit("com.figma.Desktop") == -1 && knit_app_outfit_count() == 1);
+  assert(knit_app_outfit("com.anthropic.claudefordesktop") == XMAS_CANDY);
+
+  // Same as Everyone forgets the app's own outfit.
+  [controller rebuild:menu];
+  [controller chooseAppOutfit:[submenu(submenu(menu, @"Apps"), @"Claude") itemWithTitle:@"Same as Everyone"]];
+  assert(knit_app_outfit_count() == 0 && [d.values[@"appOutfits"] count] == 0);
+  running_apps = [NSMutableArray array];
 }
 
 int main(void) {
@@ -276,7 +335,8 @@ int main(void) {
 
     test_listing();
     test_apps(controller, menu);
-    puts("PASS: per-app switches: listing rules, sorted, truthful, persisted, reversible, all on and all off");
+    test_app_outfits(controller, menu);
+    puts("PASS: per-app switches and outfits: listing rules, sorted, truthful, persisted, reversible, all on and all off");
     // Inactive windows: one look ticked, the choice applies and is remembered,
     // and nothing is saved until someone picks one.
     assert(!defaults.values[@"inactive"]);
